@@ -85,9 +85,17 @@ func set_controls_enabled(enabled: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if enabled else Input.MOUSE_MODE_VISIBLE
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and _controls_enabled and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _input(event: InputEvent) -> void:
 	if not _controls_enabled:
 		return
+	if event is InputEventMouseButton and event.pressed and DisplayServer.get_name() != "headless":
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion:
 		if Input.is_action_pressed("precision_focus"):
 			# Precision Sweep Mode: lock camera POV steady and sweep the tool head directly!
@@ -135,6 +143,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
+	if global_position.y < -2.0:
+		global_position = Vector3(-4.2, 0.25, 7.6)
+		velocity = Vector3.ZERO
 
 	# Tool switching & actions
 	tool_manager.handle_slot_input()

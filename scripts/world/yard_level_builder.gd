@@ -67,6 +67,24 @@ func _build_ground_and_hardscape() -> void:
 	# Mulched flowerbed along east front lawn (x = 4.6 .. 9.6, z = 1.6 .. 5.8)
 	add_child(_make_static_box("MulchFlowerbed", Vector3(5.0, 0.036, 4.2), Vector3(7.1, 0.004, 3.7), Color(0.27, 0.17, 0.10)))
 
+	# Invisible property/street perimeter walls so the player can never fall off the world
+	_add_invisible_wall("BoundSouthStreet", Vector3(34.0, 4.0, 0.6), Vector3(0.0, 2.0, 16.0))
+	_add_invisible_wall("BoundNorthBack", Vector3(34.0, 4.0, 0.6), Vector3(0.0, 2.0, -6.2))
+	_add_invisible_wall("BoundWestLot", Vector3(0.6, 4.0, 24.0), Vector3(-13.2, 2.0, 5.0))
+	_add_invisible_wall("BoundEastLot", Vector3(0.6, 4.0, 24.0), Vector3(13.2, 2.0, 5.0))
+
+
+func _add_invisible_wall(wall_name: String, dims: Vector3, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = wall_name
+	body.position = pos
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = dims
+	cs.shape = bs
+	body.add_child(cs)
+	add_child(body)
+
 
 func _build_house_and_scenery() -> void:
 	# Suburban house facade (north side z = -9.5, flush with garage)

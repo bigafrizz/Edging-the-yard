@@ -38,6 +38,7 @@ func _process(delta: float) -> void:
 func _build_ui() -> void:
 	# Crosshair dot
 	var cross := ColorRect.new()
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cross.color = Color(1.0, 1.0, 1.0, 0.85)
 	cross.custom_minimum_size = Vector2(4, 4)
 	cross.set_anchors_preset(Control.PRESET_CENTER)
@@ -49,6 +50,7 @@ func _build_ui() -> void:
 
 	# Top-left yard status & career panel
 	var top_panel := PanelContainer.new()
+	top_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_panel.position = Vector2(18, 16)
 	top_panel.custom_minimum_size = Vector2(360, 0)
 	add_child(top_panel)
