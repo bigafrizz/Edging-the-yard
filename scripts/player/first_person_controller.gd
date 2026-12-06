@@ -1,15 +1,22 @@
 class_name FirstPersonController
 extends CharacterBody3D
-## First-person 3D landscaper controller with Precision Sightline Focus [RMB],
-## camera kickback recoil, tool aiming raycast, and service truck interaction [E].
+## First-person 3D landscaper controller with realistic arm's-length ground tool tracking,
+## RMB Precision Tool Sweep (locks camera POV so mouse sweeps the trimmer head Left/Right & In/Out),
+## camera kickback recoil, and service truck interaction [E].
 
 const WALK_SPEED := 3.4
 const SPRINT_SPEED := 5.6
-const FOCUS_SPEED := 1.45
+const FOCUS_SPEED := 1.55
 const GRAVITY := 18.0
 const MOUSE_SENS := 0.0022
+const SWEEP_SENS := 0.0018
 const NORMAL_FOV := 74.0
-const FOCUS_FOV := 54.0
+const FOCUS_FOV := 62.0
+
+const MIN_REACH_M := 0.75
+const DEFAULT_REACH_M := 1.25
+const MAX_REACH_M := 1.65
+const MAX_LATERAL_SWEEP_M := 0.65
 
 var head: Node3D
 var camera: Camera3D
@@ -22,6 +29,10 @@ var _recoil_pitch: float = 0.0
 var _recoil_yaw: float = 0.0
 var _controls_enabled: bool = true
 
+## Independent tool head offset in player horizontal space:
+## x = left/right sweep [-0.65 .. +0.65 m], y = forward reach [0.75 .. 1.65 m]
+var _tool_sweep: Vector2 = Vector2(0.0, DEFAULT_REACH_M)
+
 var splines_ref: Array = []
 var hazards_ref: Array = []
 var interactables_ref: Array = []
@@ -30,7 +41,7 @@ var interactables_ref: Array = []
 func _ready() -> void:
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.32
+	cap.radius = 0.30
 	cap.height = 1.72
 	col.shape = cap
 	col.position = Vector3(0.0, 0.86, 0.0)
@@ -49,7 +60,7 @@ func _ready() -> void:
 	tool_manager = ToolManager.new()
 	camera.add_child(tool_manager)
 
-	# Subtle ground sightline ring so millimeter curb alignment feels tactile & readable
+	# Ground alignment ring directly under the active trimmer/blade contact point
 	aim_marker = MeshInstance3D.new()
 	var ring := CylinderMesh.new()
 	ring.top_radius = 0.045
@@ -78,9 +89,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _controls_enabled:
 		return
 	if event is InputEventMouseMotion:
-		var focus_mult := 0.55 if Input.is_action_pressed("precision_focus") else 1.0
-		_yaw -= event.relative.x * MOUSE_SENS * focus_mult
-		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENS * focus_mult, -1.42, 1.15)
+		if Input.is_action_pressed("precision_focus"):
+			# Precision Sweep Mode: lock camera POV steady and sweep the tool head directly!
+			_tool_sweep.x = clampf(_tool_sweep.x + event.relative.x * SWEEP_SENS, -MAX_LATERAL_SWEEP_M, MAX_LATERAL_SWEEP_M)
+			_tool_sweep.y = clampf(_tool_sweep.y - event.relative.y * SWEEP_SENS, MIN_REACH_M, MAX_REACH_M)
+		else:
+			_yaw -= event.relative.x * MOUSE_SENS
+			_pitch = clampf(_pitch - event.relative.y * MOUSE_SENS, -1.42, 1.15)
 
 
 func _physics_process(delta: float) -> void:
@@ -98,6 +113,10 @@ func _physics_process(delta: float) -> void:
 	var target_head_y := 1.08 if crouch_held else 1.56
 	head.position.y = lerpf(head.position.y, target_head_y, minf(1.0, delta * 10.0))
 	camera.fov = lerpf(camera.fov, FOCUS_FOV if precision_focus else NORMAL_FOV, minf(1.0, delta * 10.0))
+
+	# Gently recenter lateral sweep when not holding RMB precision sweep
+	if not precision_focus:
+		_tool_sweep.x = lerpf(_tool_sweep.x, 0.0, minf(1.0, delta * 6.0))
 
 	# Movement
 	var input_vec := Vector2(
@@ -120,8 +139,8 @@ func _physics_process(delta: float) -> void:
 	# Tool switching & actions
 	tool_manager.handle_slot_input()
 
-	# Raycast from camera to ground for edging contact point
-	var aim_hit := _raycast_ground(3.8)
+	# Compute realistic arm's-length ground contact point (works seamlessly while standing!)
+	var aim_hit := _compute_tool_ground_target(precision_focus)
 	var has_hit := bool(aim_hit["hit"])
 	var hit_pos: Vector3 = aim_hit["position"]
 	aim_marker.visible = has_hit and (precision_focus or Input.is_action_pressed("tool_primary"))
@@ -141,21 +160,39 @@ func _physics_process(delta: float) -> void:
 	_check_interactables()
 
 
-func _raycast_ground(max_dist: float) -> Dictionary:
-	var origin := camera.global_position
-	var forward := -camera.global_transform.basis.z
-	# Intersect ground plane y = 0.0 cleanly for reliable curb cutting even on thin strips
-	if forward.y < -0.05:
-		var t := -origin.y / forward.y
-		if t > 0.25 and t <= max_dist:
-			return {"hit": true, "position": origin + forward * t}
-	return {"hit": false, "position": Vector3.ZERO}
+func _compute_tool_ground_target(precision_focus: bool) -> Dictionary:
+	# Only lift the tool off the ground when the player looks high up at the sky
+	if not precision_focus and _pitch > 0.35:
+		return {"hit": false, "position": Vector3.ZERO}
+
+	var flat_forward := -global_transform.basis.z
+	flat_forward.y = 0.0
+	flat_forward = flat_forward.normalized()
+	var flat_right := global_transform.basis.x
+	flat_right.y = 0.0
+	flat_right = flat_right.normalized()
+
+	var reach := _tool_sweep.y
+	if not precision_focus:
+		# When standing and looking down at the curb, subtly adjust reach within realistic arm's length [0.80 .. 1.65m]
+		var cam_fwd := -camera.global_transform.basis.z
+		if cam_fwd.y < -0.15:
+			var t := -camera.global_position.y / cam_fwd.y
+			var horiz_dist := Vector2(cam_fwd.x * t, cam_fwd.z * t).length()
+			reach = clampf(horiz_dist, MIN_REACH_M, MAX_REACH_M)
+		else:
+			reach = DEFAULT_REACH_M
+		_tool_sweep.y = lerpf(_tool_sweep.y, reach, 0.25)
+		reach = _tool_sweep.y
+
+	var ground_pos := Vector3(global_position.x, 0.0, global_position.z) + flat_forward * reach + flat_right * _tool_sweep.x
+	return {"hit": true, "position": ground_pos}
 
 
 func _check_interactables() -> void:
 	var best_prompt := ""
 	var best_obj = null
-	var best_dist := 2.6
+	var best_dist := 2.9
 	for obj in interactables_ref:
 		if not is_instance_valid(obj):
 			continue

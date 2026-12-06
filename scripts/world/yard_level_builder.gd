@@ -69,10 +69,10 @@ func _build_ground_and_hardscape() -> void:
 
 
 func _build_house_and_scenery() -> void:
-	# Suburban house facade (north side z = -9.5)
-	add_child(_make_static_box("HouseBody", Vector3(16.0, 5.2, 7.0), Vector3(1.5, 2.6, -9.5), Color(0.84, 0.81, 0.74)))
+	# Suburban house facade (north side z = -9.5, flush with garage)
+	add_child(_make_static_box("HouseBody", Vector3(20.4, 5.2, 7.0), Vector3(-0.2, 2.6, -9.5), Color(0.84, 0.81, 0.74)))
 	add_child(_make_static_box("GarageDoor", Vector3(4.2, 2.4, 0.15), Vector3(-6.6, 1.2, -5.95), Color(0.92, 0.92, 0.90)))
-	add_child(_make_static_box("HouseRoof", Vector3(17.2, 1.1, 8.0), Vector3(1.5, 5.65, -9.5), Color(0.26, 0.24, 0.24)))
+	add_child(_make_static_box("HouseRoof", Vector3(21.6, 1.1, 8.0), Vector3(-0.2, 5.65, -9.5), Color(0.26, 0.24, 0.24)))
 
 	# White picket perimeter fences on left & right
 	add_child(_make_static_box("FenceWest", Vector3(0.18, 1.1, 18.0), Vector3(-13.5, 0.55, -0.5), Color(0.92, 0.92, 0.90)))
@@ -181,7 +181,7 @@ func _build_hazards() -> void:
 
 func _build_service_truck() -> void:
 	var truck := ServiceTruck.new()
-	truck.position = Vector3(1.5, 0.03, 12.6)
+	truck.position = Vector3(1.5, 0.03, 13.6)
 	truck.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	add_child(truck)
 	for st in truck.interactables:

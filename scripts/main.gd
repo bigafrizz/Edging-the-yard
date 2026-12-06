@@ -52,7 +52,7 @@ func _rebuild_session() -> void:
 
 
 func _process(delta: float) -> void:
-	if Input.is_action_just_pressed("toggle_menu") and not inspection_ui.visible:
+	if (Input.is_action_just_pressed("toggle_menu") or Input.is_action_just_pressed("ui_cancel")) and not inspection_ui.visible:
 		if shop_ui.visible:
 			shop_ui.visible = false
 			_on_shop_closed()

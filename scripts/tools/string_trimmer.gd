@@ -237,5 +237,5 @@ func get_telemetry() -> Dictionary:
 		"wear_pct": line_length,
 		"setting_label": "Head Tilt",
 		"setting_value": "%.0f deg" % tilt_angle_deg,
-		"hint": "R: Pull-Cord | C: Choke | F: Bump-Feed | Scroll: Tilt | LMB: Rev",
+		"hint": "R: Pull-Start | C: Choke | F: Bump-Feed | LMB: Rev | Hold RMB+Mouse: Sweep Head L/R | Esc: Quit",
 	}

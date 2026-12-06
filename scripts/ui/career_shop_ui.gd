@@ -65,13 +65,25 @@ func _build_ui() -> void:
 	_contracts_box.add_theme_constant_override("separation", 8)
 	right_scroll.add_child(_contracts_box)
 
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("separation", 18)
+	root_vb.add_child(footer)
+
 	var close_btn := Button.new()
-	close_btn.text = "Resume Yard [Tab]"
+	close_btn.text = "Resume Yard [Tab / Esc]"
 	close_btn.pressed.connect(func():
 		visible = false
 		closed.emit()
 	)
-	root_vb.add_child(close_btn)
+	footer.add_child(close_btn)
+
+	var quit_btn := Button.new()
+	quit_btn.text = "Quit Game"
+	quit_btn.pressed.connect(func():
+		get_tree().quit()
+	)
+	footer.add_child(quit_btn)
 
 
 func open_shop() -> void:
