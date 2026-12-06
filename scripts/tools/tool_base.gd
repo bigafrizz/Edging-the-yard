@@ -88,6 +88,44 @@ func update_viewmodel_motion(delta: float, move_speed: float, precision_focus: b
 	position = position.lerp(_base_local_pos + focus_shift + bob + _kickback_offset, minf(1.0, delta * 14.0))
 
 
+## Positions a tool's working head directly on the ground aim point and spans the shaft
+## from the player's grip down to the head so the spinning string/blade visibly touches the grass.
+func update_grounded_rig(
+	shaft_node: Node3D,
+	head_node: Node3D,
+	aim_world_pos: Vector3,
+	has_aim_hit: bool,
+	head_height_m: float = 0.045,
+	plunge_offset_m: float = 0.0
+) -> void:
+	if not is_inside_tree() or shaft_node == null or head_node == null:
+		return
+	var grip_world := global_position
+	var cam := get_parent() as Camera3D
+	var forward := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
+
+	var target_head: Vector3
+	if has_aim_hit:
+		target_head = aim_world_pos + Vector3(0.0, head_height_m - plunge_offset_m, 0.0)
+	else:
+		# Resting carry pose angled down in front of the player when looking up at the sky
+		target_head = grip_world + (forward * 0.85) + Vector3(0.0, -0.85, 0.0)
+
+	# Keep kickback felt on the head as well
+	target_head += Vector3(0.0, _kickback_offset.y * 0.8, 0.0)
+	head_node.global_position = target_head
+
+	# Span shaft from grip_world to target_head
+	var span := target_head - grip_world
+	var dist := maxf(0.15, span.length())
+	shaft_node.global_position = grip_world + span * 0.5
+	var up_ref := Vector3.UP if absf(span.normalized().dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+	shaft_node.look_at(target_head, up_ref)
+	# CylinderMesh is Y-aligned by default, so rotate X +90 deg so its height runs along -Z (look_at axis)
+	shaft_node.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	shaft_node.scale = Vector3(1.0, dist, 1.0)
+
+
 func tick_tool(_delta: float, _primary_held: bool, _primary_just_pressed: bool, _aim_world_pos: Vector3, _has_aim_hit: bool, _splines: Array, _hazards: Array) -> void:
 	pass
 

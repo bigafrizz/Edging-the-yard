@@ -8,8 +8,11 @@ var engine: EngineComponent = EngineComponent.new()
 var blade_sharpness: float = 100.0 # 0..100%
 var depth_cm: float = 3.5 # 1.5..5.0 cm via scroll wheel
 
+var _shaft_node: Node3D
+var _head_root: Node3D
 var _blade_disc: MeshInstance3D
 var _spark_sfx_cd: float = 0.0
+var _off_hint_cd: float = 0.0
 
 
 func _init() -> void:
@@ -22,41 +25,65 @@ func _init() -> void:
 
 
 func _build_viewmodel() -> void:
-	var frame := MeshInstance3D.new()
-	var fm := BoxMesh.new()
-	fm.size = Vector3(0.14, 0.09, 0.52)
+	var grip := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.18, 0.04, 0.05)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.15, 0.16, 0.18)
+	gm.material = dark
+	grip.mesh = gm
+	add_child(grip)
+
+	_shaft_node = Node3D.new()
+	_shaft_node.top_level = true
+	var shaft_mesh := MeshInstance3D.new()
+	var sc := CylinderMesh.new()
+	sc.top_radius = 0.018
+	sc.bottom_radius = 0.018
+	sc.height = 1.0
 	var red := StandardMaterial3D.new()
 	red.albedo_color = Color(0.76, 0.14, 0.12)
 	red.metallic = 0.35
-	fm.material = red
-	frame.mesh = fm
-	frame.position = Vector3(0.0, -0.22, -0.34)
-	add_child(frame)
+	sc.material = red
+	shaft_mesh.mesh = sc
+	_shaft_node.add_child(shaft_mesh)
+	add_child(_shaft_node)
+
+	_head_root = Node3D.new()
+	_head_root.top_level = true
 
 	var guard := MeshInstance3D.new()
-	var gm := CylinderMesh.new()
-	gm.top_radius = 0.13
-	gm.bottom_radius = 0.13
-	gm.height = 0.045
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.18, 0.19, 0.21)
-	gm.material = dark
-	guard.mesh = gm
+	var cgm := CylinderMesh.new()
+	cgm.top_radius = 0.13
+	cgm.bottom_radius = 0.13
+	cgm.height = 0.045
+	cgm.material = dark
+	guard.mesh = cgm
 	guard.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	guard.position = Vector3(-0.08, -0.28, -0.52)
-	add_child(guard)
+	guard.position = Vector3(0.0, 0.09, 0.0)
+	_head_root.add_child(guard)
 
 	_blade_disc = MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.012, 0.24, 0.045)
+	bm.size = Vector3(0.012, 0.25, 0.048)
 	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.78, 0.80, 0.84)
-	steel.metallic = 0.85
-	steel.roughness = 0.25
+	steel.albedo_color = Color(0.80, 0.82, 0.86)
+	steel.metallic = 0.88
+	steel.roughness = 0.22
 	bm.material = steel
 	_blade_disc.mesh = bm
-	_blade_disc.position = Vector3(-0.08, -0.30, -0.52)
-	add_child(_blade_disc)
+	_blade_disc.position = Vector3(0.0, 0.08, 0.0)
+	_head_root.add_child(_blade_disc)
+
+	add_child(_head_root)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		if _shaft_node != null:
+			_shaft_node.visible = visible
+		if _head_root != null:
+			_head_root.visible = visible
 
 
 func on_pull_cord() -> void:
@@ -81,16 +108,30 @@ func refill_consumables() -> String:
 	return "Refueled 4-stroke tank & swapped in a freshly sharpened steel blade."
 
 
-func tick_tool(delta: float, primary_held: bool, _primary_just_pressed: bool, aim_world_pos: Vector3, has_aim_hit: bool, splines: Array, hazards: Array) -> void:
+func tick_tool(delta: float, primary_held: bool, primary_just_pressed: bool, aim_world_pos: Vector3, has_aim_hit: bool, splines: Array, hazards: Array) -> void:
 	var throttle := 1.0 if primary_held else 0.0
 	engine.step(delta, throttle)
 	SynthAudio.set_engine_state(engine.is_running, engine.rpm, true)
 	_spark_sfx_cd = maxf(0.0, _spark_sfx_cd - delta)
+	_off_hint_cd = maxf(0.0, _off_hint_cd - delta)
 
+	var sink_m := (depth_cm - 1.5) * 0.008
+	update_grounded_rig(_shaft_node, _head_root, aim_world_pos, has_aim_hit, 0.04, sink_m)
+
+	if _head_root != null:
+		var cam := get_parent() as Camera3D
+		if cam != null:
+			_head_root.rotation.y = cam.global_rotation.y
 	if _blade_disc != null and engine.is_running:
-		_blade_disc.rotate_x(delta * (10.0 + engine.rpm * 55.0))
+		_blade_disc.rotate_x(delta * (10.0 + engine.rpm * 58.0))
 
-	if not engine.is_running or engine.rpm < 0.35 or not has_aim_hit:
+	if not engine.is_running:
+		if primary_just_pressed and _off_hint_cd <= 0.0:
+			_off_hint_cd = 1.6
+			EventBus.status_toast.emit("Steel-Blade Edger is OFF — press [R] twice to pull-start!", "warn")
+		return
+
+	if engine.rpm < 0.35 or not has_aim_hit:
 		return
 
 	var sharpness_factor := lerpf(0.35, 1.0, blade_sharpness / 100.0)

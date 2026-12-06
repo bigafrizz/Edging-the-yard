@@ -7,6 +7,9 @@ var _plunge_cooldown: float = 0.0
 var _plunge_anim: float = 0.0
 var _depth_level: float = 0.85
 
+var _shaft_node: Node3D
+var _head_root: Node3D
+
 
 func _init() -> void:
 	tool_id = "manual_edger"
@@ -15,29 +18,49 @@ func _init() -> void:
 
 
 func _build_viewmodel() -> void:
-	var shaft := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.018
-	cyl.bottom_radius = 0.018
-	cyl.height = 0.85
+	var t_handle := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.22, 0.032, 0.032)
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.55, 0.36, 0.18)
-	cyl.material = wood
-	shaft.mesh = cyl
-	shaft.rotation_degrees = Vector3(48.0, 0.0, 0.0)
-	add_child(shaft)
+	tm.material = wood
+	t_handle.mesh = tm
+	add_child(t_handle)
 
+	_shaft_node = Node3D.new()
+	_shaft_node.top_level = true
+	var shaft_mesh := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.017
+	cyl.bottom_radius = 0.017
+	cyl.height = 1.0
+	cyl.material = wood
+	shaft_mesh.mesh = cyl
+	_shaft_node.add_child(shaft_mesh)
+	add_child(_shaft_node)
+
+	_head_root = Node3D.new()
+	_head_root.top_level = true
 	var blade := MeshInstance3D.new()
 	var bmesh := BoxMesh.new()
-	bmesh.size = Vector3(0.20, 0.11, 0.012)
+	bmesh.size = Vector3(0.014, 0.12, 0.22)
 	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.52, 0.56, 0.60)
-	steel.metallic = 0.75
-	steel.roughness = 0.32
+	steel.albedo_color = Color(0.56, 0.60, 0.65)
+	steel.metallic = 0.78
+	steel.roughness = 0.30
 	bmesh.material = steel
 	blade.mesh = bmesh
-	blade.position = Vector3(0.0, -0.32, -0.36)
-	add_child(blade)
+	blade.position = Vector3(0.0, 0.05, 0.0)
+	_head_root.add_child(blade)
+	add_child(_head_root)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		if _shaft_node != null:
+			_shaft_node.visible = visible
+		if _head_root != null:
+			_head_root.visible = visible
 
 
 func adjust_setting(step_dir: int) -> void:
@@ -48,7 +71,12 @@ func tick_tool(delta: float, _primary_held: bool, primary_just_pressed: bool, ai
 	SynthAudio.set_engine_state(false, 0.0, false)
 	_plunge_cooldown = maxf(0.0, _plunge_cooldown - delta)
 	_plunge_anim = lerpf(_plunge_anim, 0.0, minf(1.0, delta * 12.0))
-	rotation_degrees.x = -_plunge_anim * 16.0
+
+	update_grounded_rig(_shaft_node, _head_root, aim_world_pos, has_aim_hit, 0.06, _plunge_anim * 0.055)
+	if _head_root != null:
+		var cam := get_parent() as Camera3D
+		if cam != null:
+			_head_root.rotation.y = cam.global_rotation.y
 
 	if primary_just_pressed and _plunge_cooldown <= 0.0 and has_aim_hit:
 		_plunge_cooldown = 0.28

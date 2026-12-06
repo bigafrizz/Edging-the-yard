@@ -121,7 +121,7 @@ func _physics_process(delta: float) -> void:
 	tool_manager.handle_slot_input()
 
 	# Raycast from camera to ground for edging contact point
-	var aim_hit := _raycast_ground(3.2)
+	var aim_hit := _raycast_ground(3.8)
 	var has_hit := bool(aim_hit["hit"])
 	var hit_pos: Vector3 = aim_hit["position"]
 	aim_marker.visible = has_hit and (precision_focus or Input.is_action_pressed("tool_primary"))

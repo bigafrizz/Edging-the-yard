@@ -8,8 +8,13 @@ var line_length: float = 100.0 # Active nylon string length (0..100%)
 var spare_spool: float = 240.0 # Reserve nylon inside spool head
 var tilt_angle_deg: float = 85.0 # 65..90 deg vertical edging angle
 
-var _head_node: Node3D
+var _shaft_node: Node3D
+var _head_root: Node3D
+var _spinner_node: Node3D
+var _line_mesh: MeshInstance3D
+var _blur_disc: MeshInstance3D
 var _spark_sfx_cd: float = 0.0
+var _off_hint_cd: float = 0.0
 
 
 func _init() -> void:
@@ -22,51 +27,94 @@ func _init() -> void:
 
 
 func _build_viewmodel() -> void:
-	var shaft := MeshInstance3D.new()
+	# Grip handle near player's right hand
+	var handle := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.06, 0.08, 0.22)
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.14, 0.15, 0.17)
+	hm.material = black
+	handle.mesh = hm
+	add_child(handle)
+
+	# Dynamic full-length aluminum shaft spanning from hand down to ground head
+	_shaft_node = Node3D.new()
+	_shaft_node.top_level = true
+	var shaft_mesh := MeshInstance3D.new()
 	var sc := CylinderMesh.new()
-	sc.top_radius = 0.016
-	sc.bottom_radius = 0.016
-	sc.height = 0.95
+	sc.top_radius = 0.015
+	sc.bottom_radius = 0.015
+	sc.height = 1.0
 	var alum := StandardMaterial3D.new()
-	alum.albedo_color = Color(0.72, 0.74, 0.77)
-	alum.metallic = 0.6
+	alum.albedo_color = Color(0.74, 0.76, 0.79)
+	alum.metallic = 0.65
 	sc.material = alum
-	shaft.mesh = sc
-	shaft.rotation_degrees = Vector3(58.0, 0.0, 0.0)
-	add_child(shaft)
+	shaft_mesh.mesh = sc
+	_shaft_node.add_child(shaft_mesh)
+	add_child(_shaft_node)
+
+	# Grounded trimmer head + guard + spinning yellow nylon string
+	_head_root = Node3D.new()
+	_head_root.top_level = true
 
 	var guard := MeshInstance3D.new()
 	var gm := BoxMesh.new()
-	gm.size = Vector3(0.22, 0.06, 0.12)
+	gm.size = Vector3(0.24, 0.05, 0.14)
 	var orange := StandardMaterial3D.new()
-	orange.albedo_color = Color(0.88, 0.34, 0.10)
+	orange.albedo_color = Color(0.90, 0.34, 0.08)
 	gm.material = orange
 	guard.mesh = gm
-	guard.position = Vector3(0.0, -0.25, -0.44)
-	add_child(guard)
+	guard.position = Vector3(0.0, 0.065, 0.06)
+	_head_root.add_child(guard)
 
-	_head_node = Node3D.new()
-	_head_node.position = Vector3(0.0, -0.30, -0.46)
+	_spinner_node = Node3D.new()
 	var spool := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
 	sm.top_radius = 0.055
 	sm.bottom_radius = 0.055
 	sm.height = 0.05
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0.15, 0.16, 0.18)
 	sm.material = black
 	spool.mesh = sm
-	_head_node.add_child(spool)
+	_spinner_node.add_child(spool)
 
-	var line_mesh := MeshInstance3D.new()
+	# Bright yellow dual nylon cutting strings
+	_line_mesh = MeshInstance3D.new()
 	var lm := BoxMesh.new()
-	lm.size = Vector3(0.26, 0.006, 0.006)
+	lm.size = Vector3(0.32, 0.008, 0.008)
 	var nylon := StandardMaterial3D.new()
-	nylon.albedo_color = Color(0.95, 0.85, 0.15)
+	nylon.albedo_color = Color(1.0, 0.92, 0.12)
+	nylon.emission_enabled = true
+	nylon.emission = Color(0.85, 0.78, 0.08)
+	nylon.emission_energy_multiplier = 0.5
 	lm.material = nylon
-	line_mesh.mesh = lm
-	_head_node.add_child(line_mesh)
-	add_child(_head_node)
+	_line_mesh.mesh = lm
+	_spinner_node.add_child(_line_mesh)
+
+	# Spinning motion-blur disc so the active cutting plane is unmistakably visible on the grass
+	_blur_disc = MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 0.16
+	dm.bottom_radius = 0.16
+	dm.height = 0.006
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(1.0, 0.92, 0.15, 0.35)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.material = dmat
+	_blur_disc.mesh = dm
+	_blur_disc.visible = false
+	_spinner_node.add_child(_blur_disc)
+
+	_head_root.add_child(_spinner_node)
+	add_child(_head_root)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		if _shaft_node != null:
+			_shaft_node.visible = visible
+		if _head_root != null:
+			_head_root.visible = visible
 
 
 func on_pull_cord() -> void:
@@ -111,18 +159,38 @@ func refill_consumables() -> String:
 	return "Refueled 2-stroke tank & loaded fresh nylon spool."
 
 
-func tick_tool(delta: float, primary_held: bool, _primary_just_pressed: bool, aim_world_pos: Vector3, has_aim_hit: bool, splines: Array, hazards: Array) -> void:
+func tick_tool(delta: float, primary_held: bool, primary_just_pressed: bool, aim_world_pos: Vector3, has_aim_hit: bool, splines: Array, hazards: Array) -> void:
 	var throttle := 1.0 if primary_held else 0.0
 	engine.step(delta, throttle)
 	SynthAudio.set_engine_state(engine.is_running, engine.rpm, false)
 	_spark_sfx_cd = maxf(0.0, _spark_sfx_cd - delta)
+	_off_hint_cd = maxf(0.0, _off_hint_cd - delta)
 
-	if _head_node != null:
-		_head_node.rotation_degrees.z = tilt_angle_deg
+	# Physically plant trimmer head at grass height on the ground aim point
+	update_grounded_rig(_shaft_node, _head_root, aim_world_pos, has_aim_hit, 0.045, 0.0)
+
+	if _head_root != null and _spinner_node != null:
+		var cam := get_parent() as Camera3D
+		if cam != null:
+			_head_root.rotation.y = cam.global_rotation.y
+		# Tilt head for edging (90 deg = flat horizontal sweep, 65..85 deg = angled edge trim)
+		_spinner_node.rotation_degrees.z = 90.0 - tilt_angle_deg
+		var line_scale := clampf(line_length / 100.0, 0.15, 1.0)
+		if _line_mesh != null:
+			_line_mesh.scale = Vector3(line_scale, 1.0, 1.0)
+		if _blur_disc != null:
+			_blur_disc.visible = engine.is_running and engine.rpm > 0.30 and line_length > 5.0
+			_blur_disc.scale = Vector3(line_scale, 1.0, line_scale)
 		if engine.is_running:
-			_head_node.rotate_y(delta * (8.0 + engine.rpm * 48.0))
+			_spinner_node.rotate_y(delta * (10.0 + engine.rpm * 58.0))
 
-	if not engine.is_running or engine.rpm < 0.35 or not has_aim_hit:
+	if not engine.is_running:
+		if primary_just_pressed and _off_hint_cd <= 0.0:
+			_off_hint_cd = 1.6
+			EventBus.status_toast.emit("Trimmer engine is OFF — press [R] twice to pull-start!", "warn")
+		return
+
+	if engine.rpm < 0.35 or not has_aim_hit:
 		return
 	if line_length <= 5.0:
 		if primary_held and _spark_sfx_cd <= 0.0:
@@ -130,7 +198,7 @@ func tick_tool(delta: float, primary_held: bool, _primary_just_pressed: bool, ai
 			EventBus.status_toast.emit("Nylon line worn down! Press [F] to bump-feed.", "warn")
 		return
 
-	var cut_radius := lerpf(0.06, 0.14, line_length / 100.0)
+	var cut_radius := lerpf(0.08, 0.16, line_length / 100.0)
 	var target_depth := lerpf(0.45, 0.85, (tilt_angle_deg - 65.0) / 25.0)
 	var power := engine.rpm * delta * 3.8 * (line_length / 100.0)
 
@@ -144,7 +212,6 @@ func tick_tool(delta: float, primary_held: bool, _primary_just_pressed: bool, ai
 			emit_grass_fx(aim_world_pos)
 			line_length = maxf(0.0, line_length - delta * 1.4)
 		if bool(res["hit_concrete"]):
-			# Concrete shreds nylon line rapidly
 			line_length = maxf(0.0, line_length - delta * 18.0)
 			if _spark_sfx_cd <= 0.0:
 				_spark_sfx_cd = 0.25
